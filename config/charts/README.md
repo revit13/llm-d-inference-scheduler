@@ -1499,14 +1499,14 @@ In the `llm-d-router-gateway` chart, `router.coordinator.enabled: true` deploys 
 - The `<release>-coordinator` Service has a cluster IP.
 - `router.coordinator.gatewayPort` and `router.coordinator.upstreamIdleTimeout` have no effect.
 
-With `httpRoute.create: true`, the chart renders these `HTTPRoute` objects, all with the same path matches and the same `httpRoute.headerMatches`:
+With `httpRoute.create: true`, the chart renders these `HTTPRoute` objects, all with the same `httpRoute.headerMatches`. The path matches come from the EPP config of the release, and with `eppTopology: perRole` those of a route to a role pool come from the EPP config of that role:
 
 | `HTTPRoute` | Requests | Backend |
 | :--- | :--- | :--- |
 | `<release>` | Client requests. | The `<release>-coordinator` Service |
-| `<release>-<profile>` | Calls of the coordinator, matched by the `x-llm-d-epp-profile` header. One route for each role, and one for the `profile` of each `omni-stage` step, which must be valid in an object name. | The `InferencePool` of the release. With `eppTopology: perRole`, the pool of the role, `<release>-<role>`, and the decode pool for a role that is not enabled. |
+| `<release>-<profile>` | Calls of the coordinator, matched by the `x-llm-d-epp-profile` header. One route for each role, and one for the `profile` of each `omni-stage` step, which must be valid in an object name. | The `InferencePool` of the release. With `eppTopology: perRole`, the pool of the role, and the decode pool for a role that is not enabled. |
 
-Without `httpRoute.create`, create equal routes. With `eppTopology: perRole` and `router.inferencePool.create: false`, create an `InferencePool` named `<release>-<role>` for each enabled role. A call whose profile has no route matches the client route and goes back to the coordinator.
+Without `httpRoute.create`, create equal routes. With `eppTopology: perRole`, the pool of a role is named `<base>-<role>`: `<base>` is `router.fullnameOverride`, or the release name without it, cut so that the pool name has 40 characters or fewer. With `router.inferencePool.create: false`, create an `InferencePool` with that name for each enabled role. A call whose profile has no route matches the client route and goes back to the coordinator.
 
 In the two charts, an `omni-stage` step adds its path, `/v1/run`, to the built-in EPP config and to the generated routes. With a custom EPP config, add the path to `requestHandler.httpAllowedPaths`.
 

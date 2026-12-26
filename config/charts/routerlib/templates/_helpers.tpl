@@ -1351,18 +1351,27 @@ and the one role, and fullnameOverride cleared.
 {{- end -}}
 
 {{/*
-Renders a template (template) one time for each EPP of the release (root): for each per-role EPP, in a
-context named <release>-<role> with the router values of the role, or else for the release itself.
+Sets context in out to the context of a per-role EPP (root: the release context, epp: an entry of
+roleEPPs): a release named <release>-<role> with the router values of the role. Renders nothing.
+*/}}
+{{- define "llm-d-router.coordinator.roleContext" -}}
+{{- $router := include "llm-d-router.coordinator.roleRouter" (dict "root" .root "role" .epp.role) | fromYaml -}}
+{{- $_ := set .out "context" (dict "Values" (merge (dict "router" $router) (omit .root.Values "router")) "Release" (merge (dict "Name" .epp.name) .root.Release) "Chart" .root.Chart "Capabilities" .root.Capabilities "Template" .root.Template "Files" .root.Files) -}}
+{{- end -}}
+
+{{/*
+Renders a template (template) one time for each EPP of the release (root): for each per-role EPP, in
+the context of the role, or else for the release itself.
 */}}
 {{- define "llm-d-router.forEachEPP" -}}
 {{- $root := .root -}}
 {{- $template := .template -}}
 {{- $roleEPPs := include "llm-d-router.coordinator.roleEPPs" $root | fromYamlArray -}}
 {{- range $epp := $roleEPPs }}
-{{- $router := include "llm-d-router.coordinator.roleRouter" (dict "root" $root "role" $epp.role) | fromYaml }}
-{{- $context := dict "Values" (merge (dict "router" $router) (omit $root.Values "router")) "Release" (merge (dict "Name" $epp.name) $root.Release) "Chart" $root.Chart "Capabilities" $root.Capabilities "Template" $root.Template "Files" $root.Files }}
+{{- $role := dict }}
+{{- include "llm-d-router.coordinator.roleContext" (dict "root" $root "epp" $epp "out" $role) }}
 ---
-{{ include $template $context }}
+{{ include $template $role.context }}
 {{- end }}
 {{- if not $roleEPPs }}
 {{ include $template $root }}

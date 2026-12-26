@@ -1287,6 +1287,12 @@ output=$("${HELM}" template "${SCRIPT_ROOT}/config/charts/llm-d-router-gateway" 
 expect_per_role "the InferencePools" "$("${YQ}" -N 'select(.kind == "InferencePool") | .metadata.name' <<<"${output}")" ""
 expect_per_role "the --endpoint-selector of the EPPs" "$("${YQ}" -N 'select(.kind == "Deployment" and .metadata.name == "*-epp") | .spec.template.spec.containers[0].args | join(" ")' <<<"${output}" | grep -o -- '--endpoint-selector[ =][^ ]*' | sed 's/^--endpoint-selector[ =]//' | sort | tr '\n' ' ')" "app=llm-instance-gateway,llm-d.ai/role=decode app=llm-instance-gateway,llm-d.ai/role=prefill "
 expect_per_role "the pools of the HTTPRoutes" "$("${YQ}" -N "${per_role_pool_query}" <<<"${output}" | sort | tr '\n' ',')" "decode=release-name-decode,encode=release-name-decode,prefill=release-name-prefill,"
+# The paths of a route to a role pool are those of the EPP config of that role.
+key=coordinator-per-role-parsers
+output=$("${HELM}" template "${SCRIPT_ROOT}/config/charts/llm-d-router-gateway" ${coordinator_gateway_flags} "${per_role_flags[@]}" --set 'router.epp.parsers[0]=vllmgrpc-parser' \
+  --set 'router.coordinator.roles.prefill.epp.parsers[0]=vllminference-parser' --set 'router.coordinator.roles.decode.epp.parsers[0]=vllminference-parser') || exit 1
+expect_per_role "the gRPC generate paths of the HTTPRoutes" "$("${YQ}" -N 'select(.kind == "HTTPRoute") | .metadata.name + "=" + ([.spec.rules[0].matches[].path.value | select(test("/Generate"))] | join("+"))' <<<"${output}" | tr '\n' ',')" \
+  "release-name=/vllm.grpc.engine.VllmEngine/Generate,release-name-encode=/vllm.Inference/Generate+/vllm.Inference/GenerateStream,release-name-prefill=/vllm.Inference/Generate+/vllm.Inference/GenerateStream,release-name-decode=/vllm.Inference/Generate+/vllm.Inference/GenerateStream,"
 # A host of another provider is not a DestinationRule host.
 "${HELM}" template "${SCRIPT_ROOT}/config/charts/llm-d-router-gateway" ${coordinator_gateway_flags} "${per_role_flags[@]}" --set provider.name=gke --set provider.istio.destinationRule.host=my-epp.example > /dev/null \
   || { echo "eppTopology=perRole rejected provider.istio.destinationRule.host without the Istio provider"; exit 1; }
@@ -1304,6 +1310,12 @@ if [ "${per_role_rules}" != "release-name-decode-epp release-name-decode-epp.def
 fi
 expect_reject llm-d-router-gateway 'eppTopology=perRole does not support provider.istio.destinationRule.host' \
   ${coordinator_gateway_flags} "${per_role_flags[@]}" --set provider.name=istio --set provider.istio.destinationRule.host=my-epp.example
+# Each DestinationRule has the TLS mode of its EPP and a host in router.clusterDomain.
+key=coordinator-per-role-istio
+expect_per_role "the hosts and the TLS modes of the DestinationRules" "$("${HELM}" template "${SCRIPT_ROOT}/config/charts/llm-d-router-gateway" ${coordinator_gateway_flags} "${per_role_flags[@]}" --set provider.name=istio \
+  --set router.clusterDomain=test.local --set router.coordinator.roles.prefill.epp.flags.secure-serving=false \
+  | "${YQ}" -N 'select(.kind == "DestinationRule") | .spec.host + " " + .spec.trafficPolicy.tls.mode' | sort | tr '\n' ',')" \
+  "release-name-decode-epp.default.svc.test.local SIMPLE,release-name-prefill-epp.default.svc.test.local DISABLE,"
 expect_reject llm-d-router-standalone 'eppTopology=perRole does not support an omni-stage step' "${coordinator_args[@]}" "${per_role_flags[@]}" \
   --set 'router.coordinator.config.pipeline.steps[0].type=omni-stage' --set 'router.coordinator.config.pipeline.steps[0].params.profile=decode'
 expect_reject llm-d-router-standalone 'eppTopology=perRole does not support router.epp.haMode=priority-routing' "${coordinator_args[@]}" "${per_role_flags[@]}" \
