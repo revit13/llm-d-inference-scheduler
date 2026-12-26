@@ -1310,6 +1310,10 @@ if [ "${per_role_rules}" != "release-name-decode-epp release-name-decode-epp.def
 fi
 expect_reject llm-d-router-gateway 'eppTopology=perRole does not support provider.istio.destinationRule.host' \
   ${coordinator_gateway_flags} "${per_role_flags[@]}" --set provider.name=istio --set provider.istio.destinationRule.host=my-epp.example
+# A router.proxy that is not a map gets the message of the chart with a coordinator too, and a null renders in the perRole topology.
+expect_reject llm-d-router-gateway 'router.proxy="bad" is not supported in the llm-d-router-gateway chart' ${coordinator_gateway_flags} --set router.proxy=bad
+"${HELM}" template "${SCRIPT_ROOT}/config/charts/llm-d-router-gateway" ${coordinator_gateway_flags} "${per_role_flags[@]}" --set router.proxy=null > /dev/null \
+  || { echo "eppTopology=perRole rejected router.proxy=null"; exit 1; }
 # Each DestinationRule has the TLS mode of its EPP and a host in router.clusterDomain.
 key=coordinator-per-role-istio
 expect_per_role "the hosts and the TLS modes of the DestinationRules" "$("${HELM}" template "${SCRIPT_ROOT}/config/charts/llm-d-router-gateway" ${coordinator_gateway_flags} "${per_role_flags[@]}" --set provider.name=istio \

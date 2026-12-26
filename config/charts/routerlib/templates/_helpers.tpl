@@ -1336,9 +1336,11 @@ and the one role, and fullnameOverride cleared.
 {{- $router := deepCopy .root.Values.router -}}
 {{- $_ := set $router "fullnameOverride" "" -}}
 {{- /* merge drops a false value, so set each key. */ -}}
-{{- $_ = set $router.proxy "enabled" false -}}
-{{- $_ = set $router.proxy "mode" "sidecar" -}}
-{{- $_ = unset $router.proxy "autoscaling" -}}
+{{- $proxy := $router.proxy | default dict -}}
+{{- $_ = set $proxy "enabled" false -}}
+{{- $_ = set $proxy "mode" "sidecar" -}}
+{{- $_ = unset $proxy "autoscaling" -}}
+{{- $_ = set $router "proxy" $proxy -}}
 {{- $_ = set $router "coordinator" (dict "enabled" false "eppRole" .role "roles" (dict .role $role)) -}}
 {{- $_ = set $router "epp" (mergeOverwrite $router.epp (deepCopy ($role.epp | default dict))) -}}
 {{- $modelServers := $router.modelServers | default dict -}}
