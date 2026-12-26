@@ -1,3 +1,7 @@
+{{- /* validations.epp cannot read a router.proxy that is not a map, so reject that first. A map is checked after it, so priorityRouting migration errors come first. */ -}}
+{{- if not (kindIs "map" ((.Values.router | default dict).proxy | default dict)) }}
+{{ include "llm-d-router.validations.gateway.proxy" $ }}
+{{- end }}
 {{ include "llm-d-router.validations.coordinator" . }}
 {{ include "llm-d-router.coordinator" . }}
 {{- if and (include "llm-d-router.coordinator.roleEPPs" . | fromYamlArray) (ne .Values.router.inferencePool.create false) }}
@@ -7,3 +11,4 @@
 {{- end }}
 ---
 {{ include "llm-d-router.forEachEPP" (dict "root" . "template" "llm-d-router-gateway.epp") }}
+{{ include "llm-d-router.validations.gateway.proxy" $ }}
